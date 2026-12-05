@@ -87,7 +87,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
   var DB = 'https://souk-glasses-default-rtdb.europe-west1.firebasedatabase.app';
   var params = new URLSearchParams(location.search);
   // Backing panel: ?bg=0 = see-through (black, default - the display shows black as clear), 1-9 = grey panel.
-  var bg = params.has('bg') ? parseInt(params.get('bg'), 10) : 0;
+  var bg = params.has('bg') ? parseInt(params.get('bg'), 10) : 2;
   if (!(bg >= 1 && bg <= 9)) document.body.classList.remove('solid');
   else {
     var g = 18 + bg * 14, gi = Math.min(255, g + 20);

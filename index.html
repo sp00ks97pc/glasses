@@ -137,7 +137,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     for (var j = 0; j < th.length; j++) th[j].className = (j === photo) ? 'on' : '';
     $('thumbs').style.display = imgs.length > 1 ? 'flex' : 'none';
     $('imgwrap').classList.toggle('multi', imgs.length > 1);
-    $('photoNo').textContent = imgs.length > 1 ? ('Photo ' + (photo + 1) + '/' + imgs.length + ' · pinch for next') : '';
+    $('photoNo').textContent = imgs.length > 1 ? ('Photo ' + (photo + 1) + '/' + imgs.length + ' · swipe ↓ for next') : '';
     $('imgwrap').style.outlineColor = state.away ? '#f5a623' : '';
     $('imgwrap').classList.toggle('new', !!c.isNew && state.idx === 0 && Date.now() - c.ts < 60000);
     $('title').textContent = c.title || '(no title)';
@@ -221,33 +221,31 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     var k = e.key, now = Date.now();
     if (k === 'ArrowRight') { e.preventDefault(); send(1); hint('Older →'); }
     else if (k === 'ArrowLeft') { e.preventDefault(); send(-1); hint('← Newer'); }
-    else if (k === 'ArrowUp') {
+    else if (k === 'ArrowDown' || k === 'ArrowUp') {
+      // swipe down / up: next / previous photo of this card - instant, never buys
       e.preventDefault();
-      // two swipes up within 1.5s toggles away mode
-      if (now - lastUp < 1500) { lastUp = 0; var on = !(state && state.away); sendCmd({ type: 'away', on: on }); hint(on ? 'Turning away mode on…' : 'Turning away mode off…'); }
-      else { lastUp = now; hint('Swipe up again for away mode'); }
+      var cc = state && state.card;
+      var nn = cc ? ((cc.imgs && cc.imgs.length) || (cc.img ? 1 : 0)) : 0;
+      if (nn > 1) { photo = (photo + (k === 'ArrowDown' ? 1 : nn - 1)) % nn; render(); }
     }
-    else if (k === 'ArrowDown') { e.preventDefault(); send(1); hint('Older →'); }
     else if (k === 'Enter' || k === ' ') {
+      // pinch is only for buying: first pinch locks the card, second within 1.5s buys it
       e.preventDefault();
       var c = state && state.card;
       if (!c) return;
       if (now - lastPinch < 1500 && lockId) {
-        // double pinch: buy the card locked by the first pinch (if away mode is on)
         var id = lockId;
-        lastPinch = 0; photo = pinchPrevPhoto;
+        lastPinch = 0;
         lockUntil = now + 2500;            // keep it on screen while the buy result comes back
         render();
         if (state.away) { sendCmd({ type: 'buy', id: id }); hint('Buying…'); }
-        else hint('Away mode off - double swipe up to turn on');
+        else hint('Buying is off - ask Claude to turn it on');
         return;
       }
-      // first pinch: lock this card on screen and ask the PC to hold new cards back
-      lastPinch = now; pinchPrevPhoto = photo;
+      lastPinch = now;
       lockId = c.id; lockState = state; lockUntil = now + 1700;
       if (state.away) { sendCmd({ type: 'hold', ms: 3000 }); hint('Pinch again to buy'); }
-      var n = (c.imgs && c.imgs.length) || (c.img ? 1 : 0);
-      if (n > 1) { photo = (photo + 1) % n; render(); }
+      else hint('Buying is off');
     }
   });
 

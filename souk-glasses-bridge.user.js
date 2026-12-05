@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souk Glasses Bridge
 // @namespace    sp00kysales
-// @version      2.9
+// @version      2.10
 // @description  Sends Souk cards from chosen folders to Meta Ray-Ban Display glasses. Scroll with the Neural Band or a Bluetooth media button; buy only with the button (two presses to confirm).
 // @match        https://souk.to/*
 // @match        https://*.souk.to/*
@@ -60,7 +60,7 @@
   catch (e) { cfg = Object.assign({}, DEFAULTS); }
   if (!cfg.topic) cfg.topic = 'souk-' + rand(22);
   cfg.armed = false; // always start in view-only after a reload
-  let away = false;   // away mode: double pinch on the glasses buys. Never saved, so a reload turns it off.
+  let away = !!GM_getValue('sgb_away', false);   // away mode: double pinch on the glasses buys. Saved, so it stays on across reloads until turned off.
   function save() { GM_setValue('sgb_cfg', JSON.stringify(cfg)); }
   save();
 
@@ -361,7 +361,6 @@
       return;
     }
     const a = cfg.keymap[code];
-    if (a && away) { away = false; setStatus('info', 'Away mode off - button in use', 2000); }
     if (a) act(a, 'button');
     renderPanel();
   }
@@ -485,7 +484,7 @@
     const age = Math.abs(Date.now() - m.ts);
     if (m.type === 'nav' && age < 15000) act(m.dir > 0 ? 'next' : 'prev', 'glasses');
     else if (m.type === 'away' && age < 15000) {
-      away = !!m.on; pending = null;
+      away = !!m.on; pending = null; GM_setValue('sgb_away', away);
       setStatus('info', away ? 'Away mode ON - double pinch buys' : 'Away mode off', 2500);
       renderPanel();
     } else if (m.type === 'hold' && age < 8000) {

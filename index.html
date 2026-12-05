@@ -51,6 +51,19 @@
   #msg { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
     text-align: center; padding: 8vmin; font-size: 6vmin; line-height: 1.4; color: #ddd; }
   .hidden { display: none !important; }
+  /* Softer colours: pure white flares on the waveguide, so text is dimmed grey and weights reduced. */
+  html, body { color: #c9c9c9 !important; }
+  #title { color: #d6d6d6; font-weight: 500; }
+  #price { color: #dedede; font-weight: 600; }
+  #desc { color: #9a9a9a; }
+  #meta, #top { color: #9a9a9a; }
+  #rating { color: #c9a84c; font-weight: 500; }
+  #imgwrap.new { outline: 0.6vmin solid #2a8f5c; }
+  #newtag { background: #2a8f5c; color: #000; }
+  #img { opacity: 0.85; }
+  #thumbs img { opacity: 0.6; }
+  #thumbs img.on { opacity: 0.85; border-color: #2a8f5c; }
+  #link.on { color: #2a8f5c; }
   /* Card shrunk and tucked into the bottom-right of the display; the rest stays black = see-through. */
   #app, #msg { transform: scale(0.75); transform-origin: 100% 100%; }
 </style>
@@ -138,7 +151,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     $('thumbs').style.display = imgs.length > 1 ? 'flex' : 'none';
     $('imgwrap').classList.toggle('multi', imgs.length > 1);
     $('photoNo').textContent = imgs.length > 1 ? ('Photo ' + (photo + 1) + '/' + imgs.length + ' · swipe ↓ for next') : '';
-    $('imgwrap').style.outlineColor = state.away ? '#f5a623' : '';
+    $('imgwrap').style.outlineColor = state.away ? '#a8731c' : '';
     $('imgwrap').classList.toggle('new', !!c.isNew && state.idx === 0 && Date.now() - c.ts < 60000);
     $('title').textContent = c.title || '(no title)';
     $('desc').textContent = c.desc || '';

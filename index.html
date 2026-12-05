@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#000">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Souk card viewer - shows one Souk listing at a time, sent from the Souk Glasses Bridge script">
+<meta name="mrbd-web-app-capable" content="yes">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" sizes="64x64" href="icon.png">
+<title>Souk Glasses</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+    padding: 4vmin; box-sizing: border-box; gap: 2vmin; }
+  body.solid #app { background: var(--panel); border-radius: 4vmin; }
+  body.solid #imgwrap { background: var(--imgbg); }
+  body.solid #msg { background: var(--panel); border-radius: 4vmin; }
+  #top { display: flex; justify-content: space-between; align-items: center; font-size: 4.2vmin; color: #bbb; }
+  #link { font-size: 3.6vmin; }
+  #link.on { color: #3ddc84; } #link.off { color: #ff6b6b; }
+  #imgwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center;
+    justify-content: center; border-radius: 3vmin; overflow: hidden; background: #111; }
+  #imgwrap.new { outline: 1vmin solid #3ddc84; }
+  #main { position: absolute; top: 0; bottom: 0; left: 0; right: 0; }
+  #imgwrap.multi #main { right: 13vmin; }
+  #img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
+  #imgerr { position: absolute; top: 45%; left: 0; right: 0; text-align: center; font-size: 4.2vmin; color: #ff6b6b; display: none; }
+  #thumbs { position: absolute; top: 0; bottom: 0; right: 0; width: 13vmin; display: flex; flex-direction: column; gap: 1vmin; padding: 1vmin; box-sizing: border-box; justify-content: center; }
+  #thumbs img { width: 9vmin; height: 9vmin; object-fit: cover; border-radius: 1.5vmin; opacity: 0.75; border: 0.5vmin solid transparent; }
+  #thumbs img.on { opacity: 1; border-color: #3ddc84; }
+  #photoNo { position: absolute; bottom: 2vmin; left: 2vmin; font-size: 3.6vmin; color: #ddd; }
+  #newtag { position: absolute; top: 2vmin; left: 2vmin; background: #3ddc84; color: #000;
+    font-weight: 700; font-size: 4vmin; padding: 0.6vmin 2vmin; border-radius: 2vmin; display: none; }
+  #imgwrap.new #newtag { display: block; }
+  #title { font-size: 5.2vmin; font-weight: 600; line-height: 1.2; max-height: 1.2em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  #desc { font-size: 3.8vmin; color: #bbb; line-height: 1.25; max-height: 2.5em; overflow: hidden; flex-shrink: 0; }
+  #row { display: flex; justify-content: space-between; align-items: baseline; gap: 3vmin; }
+  #price { font-size: 9vmin; font-weight: 700; }
+  #meta { font-size: 4.2vmin; color: #ccc; text-align: right; line-height: 1.3; }
+  #rating { color: #ffd166; font-weight: 600; }
+  #status { font-size: 5.2vmin; text-align: center; padding: 1.8vmin; border-radius: 2.5vmin; min-height: 1.2em; }
+  #top, #title, #row, #status { flex-shrink: 0; }
+  .s-idle { color: #999; }
+  .s-confirm { background: #f5a623; color: #000; font-weight: 700; }
+  .s-busy { background: #2a6cf0; font-weight: 700; }
+  .s-ok { background: #19a35b; font-weight: 700; }
+  .s-bad { background: #d63b3b; font-weight: 700; }
+  .s-info { background: #333; }
+  .s-away { background: #f5a623; color: #000; font-weight: 700; }
+  #msg { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 8vmin; font-size: 6vmin; line-height: 1.4; color: #ddd; }
+  .hidden { display: none !important; }
+  /* Card shrunk and tucked into the bottom-right of the display; the rest stays black = see-through. */
+  #app, #msg { transform: scale(0.75); transform-origin: 100% 100%; }
+</style>
+</head>
+<body class="solid" style="background:#000;color:#fff">
+<div id="app" class="hidden">
+  <div id="top"><span id="pos">-</span><span id="folder"></span><span id="link" class="off">● offline</span></div>
+  <div id="imgwrap"><div id="main"><img id="img" alt=""><div id="imgerr">Photo didn't load</div></div><div id="thumbs"></div><span id="newtag">NEW</span><span id="photoNo"></span></div>
+  <div id="title"></div>
+  <div id="desc"></div>
+  <div id="row"><span id="price"></span><span id="meta"></span></div>
+  <div id="status" class="s-idle"></div>
+</div>
+<div id="msg" style="color:#fff">Connecting…</div>
+
+<script>
+window.onerror = function (m) { var e = document.getElementById('msg'); if (e) { e.style.display = 'flex'; e.textContent = 'Error: ' + m; } };
+(function () {
+  'use strict';
+  var DB = 'https://souk-glasses-default-rtdb.europe-west1.firebasedatabase.app';
+  var params = new URLSearchParams(location.search);
+  // Backing panel: ?bg=0 = see-through (black, default - the display shows black as clear), 1-9 = grey panel.
+  var bg = params.has('bg') ? parseInt(params.get('bg'), 10) : 0;
+  if (!(bg >= 1 && bg <= 9)) document.body.classList.remove('solid');
+  else {
+    var g = 18 + bg * 14, gi = Math.min(255, g + 20);
+    document.documentElement.style.setProperty('--panel', 'rgb(' + g + ',' + g + ',' + g + ')');
+    document.documentElement.style.setProperty('--imgbg', 'rgb(' + gi + ',' + gi + ',' + gi + ')');
+  }
+  var pathTopic = (location.pathname.match(/(souk-[A-Za-z0-9]+)\.html$/) || [])[1] || '';
+  var topic = (params.get('t') || pathTopic).replace(/[^A-Za-z0-9_-]/g, '');
+  var $ = function (id) { return document.getElementById(id); };
+  var arrivedAt = {}, lastEventAt = Date.now(), state = null, boot = null, lastSeq = 0, es = null, hintUntil = 0, hintText = '', photo = 0, photoCard = null, thumbKey = '', thumbsLoaded = false, lastPinch = 0, pinchPrevPhoto = 0, lastUp = 0, lockId = null, lockState = null, lockUntil = 0, pendingState = null;
+
+  if (!topic) {
+    $('msg').textContent = 'No pairing code. Open this page using the link shown in the Souk Glasses panel on your PC.';
+    return;
+  }
+
+  function ago(ts) {
+    var s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 60) return s + 's ago';
+    var m = Math.round(s / 60);
+    if (m < 60) return m + 'm ago';
+    return Math.round(m / 60) + 'h ago';
+  }
+
+  function render() {
+    if (lockState && Date.now() >= lockUntil) {
+      // lock over: show whatever arrived meanwhile
+      lockState = null; lockId = null;
+      if (pendingState) { state = pendingState; pendingState = null; }
+    }
+    if (!state) return;
+    var c = state.card;
+    if (!c) {
+      $('app').classList.add('hidden');
+      $('msg').classList.remove('hidden');
+      $('msg').textContent = state.away ? 'AWAY mode. Waiting for listings…' : state.armed ? 'Armed. Waiting for listings…' : 'View-only. Waiting for listings…';
+      return;
+    }
+    $('msg').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    $('pos').textContent = (state.idx + 1) + ' / ' + state.total + (state.idx === 0 ? ' · newest' : ' · ' + state.idx + ' newer');
+    var tm = arrivedAt[c.id];
+    $('folder').textContent = tm ? ('⏱ ' + tm.lag.toFixed(1) + 's' + (c.soukAge ? ' · listed ' + c.soukAge : '')) : (c.folder || '');
+    var imgs = (c.imgs && c.imgs.length) ? c.imgs : (c.img ? [c.img] : []);
+    if (photoCard !== c.id) { photoCard = c.id; photo = 0; }
+    if (photo >= imgs.length) photo = 0;
+    var big = imgs[photo] || '';
+    if ($('img').getAttribute('src') !== big) { $('imgerr').style.display = 'none'; $('img').setAttribute('src', big); }
+    var key = c.id + '|' + imgs.length;
+    if (thumbKey !== key) {
+      thumbKey = key;
+      var t = $('thumbs'); t.innerHTML = '';
+      for (var i = 0; i < imgs.length && i < 3; i++) {
+        var im = document.createElement('img');
+        im.setAttribute('data-src', imgs[i]); // loaded only after the main photo has arrived
+        t.appendChild(im);
+      }
+      thumbsLoaded = false;
+    }
+    var th = $('thumbs').children;
+    for (var j = 0; j < th.length; j++) th[j].className = (j === photo) ? 'on' : '';
+    $('thumbs').style.display = imgs.length > 1 ? 'flex' : 'none';
+    $('imgwrap').classList.toggle('multi', imgs.length > 1);
+    $('photoNo').textContent = imgs.length > 1 ? ('Photo ' + (photo + 1) + '/' + imgs.length + ' · pinch for next') : '';
+    $('imgwrap').style.outlineColor = state.away ? '#f5a623' : '';
+    $('imgwrap').classList.toggle('new', !!c.isNew && state.idx === 0 && Date.now() - c.ts < 60000);
+    $('title').textContent = c.title || '(no title)';
+    $('desc').textContent = c.desc || '';
+    $('price').textContent = c.price || '';
+    var r = c.rating ? ('★ ' + c.rating + (c.reviews ? ' (' + c.reviews + ')' : '')) : '';
+    $('meta').innerHTML = '';
+    if (r) { var rs = document.createElement('div'); rs.id = 'rating'; rs.textContent = r; $('meta').appendChild(rs); }
+    var cs = document.createElement('div'); cs.textContent = [c.cond, ago(c.ts)].filter(Boolean).join(' · '); $('meta').appendChild(cs);
+
+    var st = state.status || { kind: 'idle', text: '' };
+    var text = st.text || '';
+    var kind = st.kind || 'idle';
+    if (kind === 'confirm' && st.until) {
+      var left = Math.max(0, Math.ceil((st.until - Date.now()) / 1000));
+      if (left <= 0) { kind = 'idle'; text = state.armed ? 'Armed' : 'View-only'; }
+      else text = text + ' (' + left + ')';
+    }
+    if (Date.now() < hintUntil && (kind === 'idle' || kind === 'away')) { kind = 'info'; text = hintText; }
+    $('status').className = 's-' + kind;
+    $('status').textContent = text;
+    // no idle bar ("View-only" / "AWAY…") - it only appears for confirms, buys and messages
+    $('status').style.display = (kind === 'idle' || kind === 'away') ? 'none' : '';
+  }
+
+  // Only show "reconnecting" if the link stays down for 4s - brief Bluetooth/phone blips are normal.
+  var linkTimer = null;
+  function setLink(on) {
+    clearTimeout(linkTimer);
+    if (on) { $('link').className = 'on'; $('link').textContent = '● live'; return; }
+    linkTimer = setTimeout(function () {
+      $('link').className = 'off'; $('link').textContent = '● reconnecting';
+    }, 4000);
+  }
+
+  function onPayload(p) {
+    if (!p || p.v !== 1) return;
+    if (p.boot === boot && p.seq <= lastSeq) return;
+    boot = p.boot; lastSeq = p.seq;
+    // timing: how long from the PC spotting the card to it arriving here
+    if (p.card && p.card.id && !arrivedAt[p.card.id]) arrivedAt[p.card.id] = { at: Date.now(), lag: Math.max(0, (Date.now() - p.card.ts) / 1000) };
+    if (lockState && Date.now() < lockUntil) {
+      // card is locked by the first pinch: keep it on screen, but still show status updates for it
+      pendingState = p;
+      if (p.card && p.card.id === lockId) state = p;
+      else state = Object.assign({}, lockState, { status: p.status, away: p.away, armed: p.armed });
+    } else state = p;
+    if ($('msg').textContent === 'Connecting…') $('msg').textContent = '';
+    render();
+  }
+
+  function connect() {
+    if (typeof EventSource === 'undefined') { $('msg').textContent = 'This browser has no live connection support (EventSource).'; return; }
+    if (es) { try { es.close(); } catch (e) {} }
+    es = new EventSource(DB + '/g/' + topic + '/state.json');
+    es.onopen = function () { setLink(true); if (!state) $('msg').textContent = 'Connected. Waiting for your PC…'; };
+    es.onerror = function () {
+      setLink(false);
+      // reconnect straight away instead of waiting for the browser's slower retry
+      if (es.readyState === 2) setTimeout(connect, 500);
+    };
+    es.addEventListener('keep-alive', function () { lastEventAt = Date.now(); });
+    es.addEventListener('put', function (e) {
+      lastEventAt = Date.now();
+      try {
+        var d = JSON.parse(e.data);
+        if (d.path === '/' && d.data) onPayload(d.data);
+      } catch (err) { /* ignore malformed */ }
+    });
+  }
+
+  function sendCmd(obj) {
+    obj.v = 1; obj.ts = Date.now();
+    fetch(DB + '/g/' + topic + '/cmd/' + obj.type + '.json', { method: 'PUT', body: JSON.stringify(obj) }).catch(function () {});
+  }
+  function send(dir) { sendCmd({ type: 'nav', dir: dir }); }
+
+  function hint(t) { hintText = t; hintUntil = Date.now() + 2000; render(); }
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.key, now = Date.now();
+    if (k === 'ArrowRight') { e.preventDefault(); send(1); hint('Older →'); }
+    else if (k === 'ArrowLeft') { e.preventDefault(); send(-1); hint('← Newer'); }
+    else if (k === 'ArrowUp') {
+      e.preventDefault();
+      // two swipes up within 1.5s toggles away mode
+      if (now - lastUp < 1500) { lastUp = 0; var on = !(state && state.away); sendCmd({ type: 'away', on: on }); hint(on ? 'Turning away mode on…' : 'Turning away mode off…'); }
+      else { lastUp = now; hint('Swipe up again for away mode'); }
+    }
+    else if (k === 'ArrowDown') { e.preventDefault(); send(1); hint('Older →'); }
+    else if (k === 'Enter' || k === ' ') {
+      e.preventDefault();
+      var c = state && state.card;
+      if (!c) return;
+      if (now - lastPinch < 1500 && lockId) {
+        // double pinch: buy the card locked by the first pinch (if away mode is on)
+        var id = lockId;
+        lastPinch = 0; photo = pinchPrevPhoto;
+        lockUntil = now + 2500;            // keep it on screen while the buy result comes back
+        render();
+        if (state.away) { sendCmd({ type: 'buy', id: id }); hint('Buying…'); }
+        else hint('Away mode off - double swipe up to turn on');
+        return;
+      }
+      // first pinch: lock this card on screen and ask the PC to hold new cards back
+      lastPinch = now; pinchPrevPhoto = photo;
+      lockId = c.id; lockState = state; lockUntil = now + 1700;
+      if (state.away) { sendCmd({ type: 'hold', ms: 3000 }); hint('Pinch again to buy'); }
+      var n = (c.imgs && c.imgs.length) || (c.img ? 1 : 0);
+      if (n > 1) { photo = (photo + 1) % n; render(); }
+    }
+  });
+
+  $('img').addEventListener('error', function () { if ($('img').getAttribute('src')) $('imgerr').style.display = 'block'; });
+  $('img').addEventListener('load', function () {
+    $('imgerr').style.display = 'none';
+    if (!thumbsLoaded) {
+      thumbsLoaded = true;
+      var th = $('thumbs').children;
+      for (var i = 0; i < th.length; i++) { var u = th[i].getAttribute('data-src'); if (u) th[i].src = u; }
+    }
+  });
+  // Backup: the live connection can go silent without erroring (phone/Bluetooth), so also
+  // fetch the latest card every 2s, and rebuild the live connection if it's quiet for 40s.
+  var polling = false;
+  function poll() {
+    if (polling) return;
+    polling = true;
+    fetch(DB + '/g/' + topic + '/state.json', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (p) { polling = false; if (p) { setLink(true); onPayload(p); } })
+      .catch(function () { polling = false; });
+  }
+  setInterval(function () {
+    poll();
+    if (Date.now() - lastEventAt > 40000) { lastEventAt = Date.now(); connect(); }
+  }, 2000);
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && (!es || es.readyState !== 1)) connect();
+  });
+  setInterval(render, 500);
+  connect();
+})();
+</script>
+</body>
+</html>

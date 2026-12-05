@@ -60,6 +60,9 @@
   #rating { color: #c9a84c; font-weight: 500; }
 #flags { color: #d0583f; font-weight: 600; }
 #repost { color: #2a8f5c; font-weight: 600; }
+/* Fade to black when idle: black pixels are off on the glasses, which saves battery */
+#app, #msg { transition: opacity 0.6s; }
+body.sleep #app, body.sleep #msg { opacity: 0; }
   #imgwrap.new { outline: 0.6vmin solid #2a8f5c; }
   #newtag { background: #2a8f5c; color: #000; }
   #img { opacity: 0.85; }
@@ -133,7 +136,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     var tm = arrivedAt[c.id];
     $('folder').textContent = tm ? ('⏱ ' + tm.lag.toFixed(1) + 's' + (c.soukAge ? ' · listed ' + c.soukAge : '')) : (c.folder || '');
     var imgs = (c.imgs && c.imgs.length) ? c.imgs : (c.img ? [c.img] : []);
-    if (photoCard !== c.id) { photoCard = c.id; photo = 0; }
+    if (photoCard !== c.id) { photoCard = c.id; photo = 0; wake(); }
     if (photo >= imgs.length) photo = 0;
     var big = imgs[photo] || '';
     if ($('img').getAttribute('src') !== big) { $('imgerr').style.display = 'none'; $('img').setAttribute('src', big); }
@@ -235,10 +238,19 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
   }
   function send(dir) { sendCmd({ type: 'nav', dir: dir }); }
 
+  // Fade to black 5s after the last new card or gesture. Any gesture while faded only wakes it.
+  var SLEEP_MS = 5000, lastWake = Date.now();
+  function wake() { lastWake = Date.now(); document.body.classList.remove('sleep'); }
+  setInterval(function () {
+    if (!document.body.classList.contains('sleep') && Date.now() - lastWake > SLEEP_MS && Date.now() > lockUntil) document.body.classList.add('sleep');
+  }, 250);
+
   function hint(t) { hintText = t; hintUntil = Date.now() + 2000; render(); }
 
   document.addEventListener('keydown', function (e) {
     var k = e.key, now = Date.now();
+    if (document.body.classList.contains('sleep')) { e.preventDefault(); wake(); return; }
+    wake();
     if (k === 'ArrowRight') { e.preventDefault(); send(1); hint('Older →'); }
     else if (k === 'ArrowLeft') { e.preventDefault(); send(-1); hint('← Newer'); }
     else if (k === 'ArrowDown' || k === 'ArrowUp') {

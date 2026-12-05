@@ -59,6 +59,7 @@
   #meta, #top { color: #9a9a9a; }
   #rating { color: #c9a84c; font-weight: 500; }
 #flags { color: #d0583f; font-weight: 600; }
+#repost { color: #2a8f5c; font-weight: 600; }
   #imgwrap.new { outline: 0.6vmin solid #2a8f5c; }
   #newtag { background: #2a8f5c; color: #000; }
   #img { opacity: 0.85; }
@@ -159,8 +160,9 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     var r = c.rating ? ('★ ' + c.rating + (c.reviews ? ' (' + c.reviews + ')' : '')) : '';
     $('meta').innerHTML = '';
     var fl = (c.flags || []).filter(Boolean);
-    if (r || fl.length) {
+    if (r || fl.length || c.repost) {
       var rs = document.createElement('div'); rs.id = 'rating'; rs.textContent = r;
+      if (c.repost) { var rp = document.createElement('span'); rp.id = 'repost'; rp.textContent = (r ? ' · ' : '') + '↻ Repost #' + c.repost; rs.appendChild(rp); }
       if (fl.length) { var fs = document.createElement('span'); fs.id = 'flags'; fs.textContent = (r ? ' · ' : '') + '⚠ ' + fl.join(', '); rs.appendChild(fs); }
       $('meta').appendChild(rs);
     }

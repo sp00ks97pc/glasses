@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souk Glasses Bridge
 // @namespace    sp00kysales
-// @version      2.11
+// @version      2.12
 // @description  Sends Souk cards from chosen folders to Meta Ray-Ban Display glasses. Scroll with the Neural Band or a Bluetooth media button; buy only with the button (two presses to confirm).
 // @match        https://souk.to/*
 // @match        https://*.souk.to/*
@@ -164,6 +164,9 @@
     let rating = '', reviews = '';
     const rIdx = lines.findIndex(l => /^[0-5](\.\d)?$/.test(l));
     if (rIdx >= 0) { rating = lines[rIdx]; const m = (lines[rIdx + 1] || '').match(/^\((\d[\d,]*)\)$/); if (m) reviews = m[1]; }
+    // Souk's green "repost" arrows icon: aria-label "Repost · Occurrence #2"
+    const rpEl = card.querySelector('[aria-label^="Repost"]');
+    const repost = rpEl ? (((rpEl.getAttribute('aria-label') || '').match(/#\s*(\d+)/) || [])[1] || '1') : '';
     const ageIdx = lines.findIndex(l => /^\d+\s?(s|m|h|d)\s+ago$/i.test(l));
     const ageLine = ageIdx >= 0 ? lines[ageIdx] : '';
     // Souk condition flags (e.g. "Stain", "Hole") sit between the review count and the age
@@ -192,6 +195,7 @@
       rating,
       reviews,
       flags,
+      repost,
       soukAge: ageLine.replace(/\s+ago$/i, ''),
       img,
       imgs,
@@ -456,7 +460,7 @@
     const payload = {
       v: 1, boot: BOOT, seq: ++seq, sent: Date.now(),
       armed: cfg.armed, away, idx, total: cards.length,
-      card: c && { id: c.id, title: c.title, price: c.price, cond: c.cond, desc: c.desc || '', rating: c.rating || '', reviews: c.reviews || '', flags: c.flags || [], soukAge: c.soukAge || '', img: c.img, imgs: c.imgs || [], folder: c.folder, ts: c.ts, isNew: !c.old },
+      card: c && { id: c.id, title: c.title, price: c.price, cond: c.cond, desc: c.desc || '', rating: c.rating || '', reviews: c.reviews || '', flags: c.flags || [], repost: c.repost || '', soukAge: c.soukAge || '', img: c.img, imgs: c.imgs || [], folder: c.folder, ts: c.ts, isNew: !c.old },
       status: currentStatus()
     };
     GM_xmlhttpRequest({

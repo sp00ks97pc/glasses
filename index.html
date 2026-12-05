@@ -123,7 +123,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     if (!c) {
       $('app').classList.add('hidden');
       $('msg').classList.remove('hidden');
-      $('msg').textContent = state.away ? 'AWAY mode. Waiting for listings…' : state.armed ? 'Armed. Waiting for listings…' : 'View-only. Waiting for listings…';
+      $('msg').textContent = 'Waiting for listings…';
       return;
     }
     $('msg').classList.add('hidden');
@@ -152,7 +152,6 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     $('thumbs').style.display = imgs.length > 1 ? 'flex' : 'none';
     $('imgwrap').classList.toggle('multi', imgs.length > 1);
     $('photoNo').textContent = imgs.length > 1 ? ('Photo ' + (photo + 1) + '/' + imgs.length + ' · swipe ↓ for next') : '';
-    $('imgwrap').style.outlineColor = state.away ? '#a8731c' : '';
     $('imgwrap').classList.toggle('new', !!c.isNew && state.idx === 0 && Date.now() - c.ts < 60000);
     $('title').textContent = c.title || '(no title)';
     $('desc').textContent = c.desc || '';
@@ -257,14 +256,12 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
         lastPinch = 0;
         lockUntil = now + 2500;            // keep it on screen while the buy result comes back
         render();
-        if (state.away) { sendCmd({ type: 'buy', id: id }); hint('Buying…'); }
-        else hint('Buying is off - ask Claude to turn it on');
+        sendCmd({ type: 'buy', id: id }); hint('Buying…');
         return;
       }
       lastPinch = now;
       lockId = c.id; lockState = state; lockUntil = now + 1700;
-      if (state.away) { sendCmd({ type: 'hold', ms: 3000 }); hint('Pinch again to buy'); }
-      else hint('Buying is off');
+      sendCmd({ type: 'hold', ms: 3000 }); hint('Pinch again to buy');
     }
   });
 

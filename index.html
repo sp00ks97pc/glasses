@@ -238,8 +238,8 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
   }
   function send(dir) { sendCmd({ type: 'nav', dir: dir }); }
 
-  // Fade to black 5s after the last new card or gesture. Any gesture while faded only wakes it.
-  var SLEEP_MS = 5000, lastWake = Date.now();
+  // Fade to black 6s after the last new card or gesture. Any gesture while faded only wakes it.
+  var SLEEP_MS = 6000, lastWake = Date.now();
   function wake() { lastWake = Date.now(); document.body.classList.remove('sleep'); }
   setInterval(function () {
     if (!document.body.classList.contains('sleep') && Date.now() - lastWake > SLEEP_MS && Date.now() > lockUntil) document.body.classList.add('sleep');

@@ -58,6 +58,7 @@
   #desc { color: #9a9a9a; }
   #meta, #top { color: #9a9a9a; }
   #rating { color: #c9a84c; font-weight: 500; }
+#flags { color: #d0583f; font-weight: 600; }
   #imgwrap.new { outline: 0.6vmin solid #2a8f5c; }
   #newtag { background: #2a8f5c; color: #000; }
   #img { opacity: 0.85; }
@@ -158,7 +159,12 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     $('price').textContent = c.price || '';
     var r = c.rating ? ('★ ' + c.rating + (c.reviews ? ' (' + c.reviews + ')' : '')) : '';
     $('meta').innerHTML = '';
-    if (r) { var rs = document.createElement('div'); rs.id = 'rating'; rs.textContent = r; $('meta').appendChild(rs); }
+    var fl = (c.flags || []).filter(Boolean);
+    if (r || fl.length) {
+      var rs = document.createElement('div'); rs.id = 'rating'; rs.textContent = r;
+      if (fl.length) { var fs = document.createElement('span'); fs.id = 'flags'; fs.textContent = (r ? ' · ' : '') + '⚠ ' + fl.join(', '); rs.appendChild(fs); }
+      $('meta').appendChild(rs);
+    }
     var cs = document.createElement('div'); cs.textContent = [c.cond, ago(c.ts)].filter(Boolean).join(' · '); $('meta').appendChild(cs);
 
     var st = state.status || { kind: 'idle', text: '' };

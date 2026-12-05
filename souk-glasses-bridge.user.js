@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souk Glasses Bridge
 // @namespace    sp00kysales
-// @version      2.8
+// @version      2.9
 // @description  Sends Souk cards from chosen folders to Meta Ray-Ban Display glasses. Scroll with the Neural Band or a Bluetooth media button; buy only with the button (two presses to confirm).
 // @match        https://souk.to/*
 // @match        https://*.souk.to/*
@@ -164,7 +164,20 @@
     let rating = '', reviews = '';
     const rIdx = lines.findIndex(l => /^[0-5](\.\d)?$/.test(l));
     if (rIdx >= 0) { rating = lines[rIdx]; const m = (lines[rIdx + 1] || '').match(/^\((\d[\d,]*)\)$/); if (m) reviews = m[1]; }
-    const ageLine = lines.find(l => /^\d+\s?(s|m|h|d)\s+ago$/i.test(l)) || '';
+    const ageIdx = lines.findIndex(l => /^\d+\s?(s|m|h|d)\s+ago$/i.test(l));
+    const ageLine = ageIdx >= 0 ? lines[ageIdx] : '';
+    // Souk condition flags (e.g. "Stain", "Hole") sit between the review count and the age
+    const flags = [];
+    if (ageIdx > 0) {
+      let from = -1;
+      if (rIdx >= 0 && rIdx < ageIdx) from = rIdx + (reviews ? 2 : 1);
+      else { for (let i = ageIdx - 1; i >= 0 && i >= ageIdx - 4; i--) if (/^[\u{1F1E6}-\u{1F1FF}]{2}$/u.test(lines[i])) { from = i + 1; break; } }
+      if (from < 0) from = ageIdx;
+      for (let i = Math.max(0, from); i < ageIdx; i++) {
+        const l = lines[i].replace(/^[^A-Za-z]+/, '').trim();
+        if (l && l.length <= 20 && /^[A-Za-z][A-Za-z \-]*$/.test(l)) flags.push(l);
+      }
+    }
     let desc = '';
     if (condIdx >= 0 && lines[condIdx + 1] && !/£\s?\d/.test(lines[condIdx + 1])) desc = lines[condIdx + 1];
     const junk = /^(buy|buy now|see|research|autobuy|bought|offer|make offer|\d+\s?(s|m|h|d|sec|min)s?\b.*|.*\bago)$/i;
@@ -178,6 +191,7 @@
       desc: desc.slice(0, 200),
       rating,
       reviews,
+      flags,
       soukAge: ageLine.replace(/\s+ago$/i, ''),
       img,
       imgs,
@@ -443,7 +457,7 @@
     const payload = {
       v: 1, boot: BOOT, seq: ++seq, sent: Date.now(),
       armed: cfg.armed, away, idx, total: cards.length,
-      card: c && { id: c.id, title: c.title, price: c.price, cond: c.cond, desc: c.desc || '', rating: c.rating || '', reviews: c.reviews || '', soukAge: c.soukAge || '', img: c.img, imgs: c.imgs || [], folder: c.folder, ts: c.ts, isNew: !c.old },
+      card: c && { id: c.id, title: c.title, price: c.price, cond: c.cond, desc: c.desc || '', rating: c.rating || '', reviews: c.reviews || '', flags: c.flags || [], soukAge: c.soukAge || '', img: c.img, imgs: c.imgs || [], folder: c.folder, ts: c.ts, isNew: !c.old },
       status: currentStatus()
     };
     GM_xmlhttpRequest({

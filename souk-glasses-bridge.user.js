@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souk Glasses Bridge
 // @namespace    sp00kysales
-// @version      2.13
+// @version      2.14
 // @description  Sends Souk cards from chosen folders to Meta Ray-Ban Display glasses. Scroll with the Neural Band or a Bluetooth media button; buy only with the button (two presses to confirm).
 // @match        https://souk.to/*
 // @match        https://*.souk.to/*
@@ -357,7 +357,15 @@
 
   // ---------- 3D Secure: after a buy, Souk turns the button into "3D Secure" - click it once
   // so the bank approval window opens. Approving the payment is still done by you in your bank app.
-  const SECURE_RE = /3\s*d\s*-?\s*secure|\b3ds\b/i;
+  // Souk shows it as an amber button with a padlock + price, labelled "Click here to complete the purchase"
+  const SECURE_RE = /3\s*d\s*-?\s*secure|\b3ds\b|complete the purchase/i;
+  function secureState(b, card) {
+    const t = (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '');
+    if (SECURE_RE.test(t) || b.querySelector('svg[data-icon="lock"], svg.fa-lock')) return true;
+    // the "complete the purchase" hint / "Autobuy 3DS" row can sit next to the button rather than inside it
+    const ct = card.textContent || '';
+    return /complete the purchase|Autobuy 3DS/i.test(ct) && !/\bBought\b|\bSuccess\b/.test(b.textContent || '');
+  }
   const btnText = new Map();      // card id -> last seen button text
   const secureClicked = new Set();
   function check3ds() {
@@ -365,11 +373,11 @@
     for (const b of document.querySelectorAll(BUY_SEL)) {
       const card = cardRoot(b); if (!card) continue;
       const id = itemId(card); if (!id) continue;
-      const t = (b.innerText || '').replace(/\s+/g, ' ').trim();
+      const sec = secureState(b, card);
       const prev = btnText.get(id);
-      btnText.set(id, t);
+      btnText.set(id, sec);
       // only act when a button changes INTO 3D Secure while we're running (never on old cards at load)
-      if (prev !== undefined && !SECURE_RE.test(prev) && SECURE_RE.test(t) && !secureClicked.has(id)) {
+      if (prev === false && sec && !secureClicked.has(id)) {
         secureClicked.add(id);
         console.log('[SGB] 3D Secure button - clicking', id);
         try { b.click(); } catch (e) { console.error('[SGB] 3DS click failed', e); }

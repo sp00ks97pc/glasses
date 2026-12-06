@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souk Glasses Bridge
 // @namespace    sp00kysales
-// @version      2.12
+// @version      2.13
 // @description  Sends Souk cards from chosen folders to Meta Ray-Ban Display glasses. Scroll with the Neural Band or a Bluetooth media button; buy only with the button (two presses to confirm).
 // @match        https://souk.to/*
 // @match        https://*.souk.to/*
@@ -355,6 +355,29 @@
     }, 200);
   }
 
+  // ---------- 3D Secure: after a buy, Souk turns the button into "3D Secure" - click it once
+  // so the bank approval window opens. Approving the payment is still done by you in your bank app.
+  const SECURE_RE = /3\s*d\s*-?\s*secure|\b3ds\b/i;
+  const btnText = new Map();      // card id -> last seen button text
+  const secureClicked = new Set();
+  function check3ds() {
+    if (!isLeader) return;
+    for (const b of document.querySelectorAll(BUY_SEL)) {
+      const card = cardRoot(b); if (!card) continue;
+      const id = itemId(card); if (!id) continue;
+      const t = (b.innerText || '').replace(/\s+/g, ' ').trim();
+      const prev = btnText.get(id);
+      btnText.set(id, t);
+      // only act when a button changes INTO 3D Secure while we're running (never on old cards at load)
+      if (prev !== undefined && !SECURE_RE.test(prev) && SECURE_RE.test(t) && !secureClicked.has(id)) {
+        secureClicked.add(id);
+        console.log('[SGB] 3D Secure button - clicking', id);
+        try { b.click(); } catch (e) { console.error('[SGB] 3DS click failed', e); }
+        setStatus('busy', '3D Secure opened - approve in your bank app', 15000);
+      }
+    }
+  }
+
   // ---------- input: keys + media session ----------
   function onInput(code) {
     lastInput = code;
@@ -701,7 +724,7 @@
       scanQueued = true;
       queueMicrotask(() => { scanQueued = false; scan(); });
     }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href', 'src'] });
-    startTicker(() => { scan(); checkJump(); checkRefresh(); }, 250);
+    startTicker(() => { scan(); checkJump(); checkRefresh(); check3ds(); }, 250);
     setInterval(renderPanel, 2000);
     leaderTick();
     startTicker(leaderTick, 2000);

@@ -195,12 +195,17 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     }, 4000);
   }
 
+  var lastVia = '';
   function onPayload(p) {
     if (!p || p.v !== 1) return;
     if (p.boot === boot && p.seq <= lastSeq) return;
     boot = p.boot; lastSeq = p.seq;
     // timing: how long from the PC spotting the card to it arriving here
-    if (p.card && p.card.id && !arrivedAt[p.card.id]) arrivedAt[p.card.id] = { at: Date.now(), lag: Math.max(0, (Date.now() - p.card.ts) / 1000) };
+    if (p.card && p.card.id && !arrivedAt[p.card.id]) {
+      arrivedAt[p.card.id] = { at: Date.now(), lag: Math.max(0, (Date.now() - p.card.ts) / 1000) };
+      // report arrival so the delay can be measured from the PC
+      sendCmd({ type: 'ack', id: p.card.id, cardTs: p.card.ts, sent: p.sent, recv: Date.now(), via: lastVia });
+    }
     if (lockState && Date.now() < lockUntil) {
       // card is locked by the first pinch: keep it on screen, but still show status updates for it
       pendingState = p;
@@ -226,7 +231,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
       lastEventAt = Date.now();
       try {
         var d = JSON.parse(e.data);
-        if (d.path === '/' && d.data) onPayload(d.data);
+        if (d.path === '/' && d.data) { lastVia = 'live'; onPayload(d.data); }
       } catch (err) { /* ignore malformed */ }
     });
   }
@@ -280,6 +285,8 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
 
   $('img').addEventListener('error', function () { if ($('img').getAttribute('src')) $('imgerr').style.display = 'block'; });
   $('img').addEventListener('load', function () {
+    var cc = state && state.card, a = cc && arrivedAt[cc.id];
+    if (a && !a.imgAt && photo === 0) { a.imgAt = Date.now(); sendCmd({ type: 'ackimg', id: cc.id, ms: a.imgAt - a.at, recv: a.imgAt }); }
     $('imgerr').style.display = 'none';
     if (!thumbsLoaded) {
       thumbsLoaded = true;
@@ -295,7 +302,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     polling = true;
     fetch(DB + '/g/' + topic + '/state.json', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
-      .then(function (p) { polling = false; if (p) { setLink(true); onPayload(p); } })
+      .then(function (p) { polling = false; if (p) { setLink(true); lastVia = 'poll'; onPayload(p); } })
       .catch(function () { polling = false; });
   }
   setInterval(function () {

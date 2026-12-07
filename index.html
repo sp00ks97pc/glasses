@@ -249,18 +249,35 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     if (!document.body.classList.contains('sleep') && Date.now() - lastWake > SLEEP_MS && Date.now() > lockUntil) document.body.classList.add('sleep');
   }, 250);
 
+  // Release a held card once nobody has touched it for a while: show the newest card if one
+  // arrived meanwhile, otherwise leave it and let the screen fade.
+  var BROWSE_HOLD_MS = 5000;
+  setInterval(function () { if (lockState && Date.now() >= lockUntil) render(); }, 200);
+
   function hint(t) { hintText = t; hintUntil = Date.now() + 2000; render(); }
 
   document.addEventListener('keydown', function (e) {
     var k = e.key, now = Date.now();
     if (document.body.classList.contains('sleep')) { e.preventDefault(); wake(); return; }
     wake();
+    // While a card is held, every gesture keeps it held for another 5s
+    if (lockState && now < lockUntil) lockUntil = Math.max(lockUntil, now + BROWSE_HOLD_MS);
+    if (k === 'ArrowRight' || k === 'ArrowLeft') {
+      // moving to another card drops the hold so the new card can show
+      lockState = null; lockId = null; lockUntil = 0; pendingState = null;
+    }
     if (k === 'ArrowRight') { e.preventDefault(); send(1); hint('Older →'); }
     else if (k === 'ArrowLeft') { e.preventDefault(); send(-1); hint('← Newer'); }
     else if (k === 'ArrowDown' || k === 'ArrowUp') {
-      // swipe down / up: next / previous photo of this card - instant, never buys
+      // swipe down / up: next / previous photo of this card - instant, never buys.
+      // Looking through photos holds this card on screen until 5s after the last gesture.
       e.preventDefault();
       var cc = state && state.card;
+      if (cc) {
+        if (!lockState || lockId !== cc.id) { lockId = cc.id; lockState = state; }
+        lockUntil = Math.max(lockUntil, now + BROWSE_HOLD_MS);
+        sendCmd({ type: 'hold', ms: BROWSE_HOLD_MS });
+      }
       var nn = cc ? ((cc.imgs && cc.imgs.length) || (cc.img ? 1 : 0)) : 0;
       if (nn > 1) { photo = (photo + (k === 'ArrowDown' ? 1 : nn - 1)) % nn; render(); }
     }
@@ -272,13 +289,14 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
       if (now - lastPinch < 1500 && lockId) {
         var id = lockId;
         lastPinch = 0;
-        lockUntil = now + 2500;            // keep it on screen while the buy result comes back
+        lockUntil = Math.max(lockUntil, now + 2500);   // keep it on screen while the buy result comes back
         render();
         sendCmd({ type: 'buy', id: id }); hint('Buying…');
         return;
       }
       lastPinch = now;
-      lockId = c.id; lockState = state; lockUntil = now + 1700;
+      if (!lockState || lockId !== c.id) { lockId = c.id; lockState = state; }
+      lockUntil = Math.max(lockUntil, now + 1700);
       sendCmd({ type: 'hold', ms: 3000 }); hint('Pinch again to buy');
     }
   });

@@ -62,7 +62,8 @@
 #repost { color: #2a8f5c; font-weight: 600; }
 /* Fade to black when idle: black pixels are off on the glasses, which saves battery */
 #app, #msg { transition: opacity 0.6s; }
-body.sleep #app, body.sleep #msg { opacity: 0; }
+body.sleep #app, body.sleep #msg { opacity: 0; visibility: hidden; transition: opacity 0.6s, visibility 0s linear 0.6s; }
+body.sleep, html:has(body.sleep) { background: #000 !important; }
   #imgwrap.new { outline: 0.6vmin solid #2a8f5c; }
   #newtag { background: #2a8f5c; color: #000; }
   #img { opacity: 0.85; }
@@ -256,10 +257,10 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
 
   // Self-update: GitHub caches the page for ~10 min, so check for a newer copy every minute
   // (bypassing the cache) and reload into it when the screen is idle.
-  var PAGE_VER = 'b20261207151514';
+  var PAGE_VER = 'b20261207151828';
   setInterval(function () {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
-      var m = t.match(/PAGE_VER = '([^']+)'/);
+      var m = t.match(/var PAGE_VER = '(b\d+)'/);
       if (m && m[1] !== PAGE_VER && !lockState && document.body.classList.contains('sleep')) {
         var q = new URLSearchParams(location.search); q.set('v', m[1]);
         location.replace(location.pathname + '?' + q.toString());

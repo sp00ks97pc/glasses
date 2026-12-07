@@ -254,6 +254,19 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
   var BROWSE_HOLD_MS = 5000;
   setInterval(function () { if (lockState && Date.now() >= lockUntil) render(); }, 200);
 
+  // Self-update: GitHub caches the page for ~10 min, so check for a newer copy every minute
+  // (bypassing the cache) and reload into it when the screen is idle.
+  var PAGE_VER = 'b20261207151514';
+  setInterval(function () {
+    fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      var m = t.match(/PAGE_VER = '([^']+)'/);
+      if (m && m[1] !== PAGE_VER && !lockState && document.body.classList.contains('sleep')) {
+        var q = new URLSearchParams(location.search); q.set('v', m[1]);
+        location.replace(location.pathname + '?' + q.toString());
+      }
+    }).catch(function () {});
+  }, 60000);
+
   function hint(t) { hintText = t; hintUntil = Date.now() + 2000; render(); }
 
   document.addEventListener('keydown', function (e) {

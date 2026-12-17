@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souk Glasses Bridge
 // @namespace    sp00kysales
-// @version      2.15
+// @version      2.16
 // @description  Sends Souk cards from chosen folders to Meta Ray-Ban Display glasses. Scroll with the Neural Band or a Bluetooth media button; buy only with the button (two presses to confirm).
 // @match        https://souk.to/*
 // @match        https://*.souk.to/*
@@ -23,13 +23,13 @@
   const SCROLLER_SEL = '[data-virtuoso-scroller], [data-test-id="virtuoso-scroller"], [data-testid="virtuoso-scroller"]';
   const DB = 'https://souk-glasses-default-rtdb.europe-west1.firebasedatabase.app'; // Firebase Realtime Database URL
   const TAB_ID = Math.random().toString(36).slice(2, 10);
-  const CONFIRM_MS = 4000;     // second press must come within this
-  const MIN_CONFIRM_GAP = 300; // and not faster than this (stops one press counting twice)
+  const CONFIRM_MS = 1500;     // second press must come within this
+  const MIN_CONFIRM_GAP = 90;  // and not faster than this (stops one press counting twice)
   const MAX_CARDS = 50;
   const HOLD_MS = 800;      // after jumping to a new card, hold it this long before jumping again
   const BOOT = Math.random().toString(36).slice(2, 8);
-  const ACTIONS = ['buy', 'next', 'prev', 'cancel', 'arm'];
-  const ACTION_LABEL = { buy: 'Buy', next: 'Older', prev: 'Newer', cancel: 'Cancel', arm: 'Arm / view-only' };
+  const ACTIONS = ['buy', 'next', 'prev', 'photoNext', 'photoPrev', 'cancel', 'arm'];
+  const ACTION_LABEL = { buy: 'Buy (press twice)', next: 'Older card', prev: 'Newer card', photoNext: 'Next photo', photoPrev: 'Previous photo', cancel: 'Cancel', arm: 'Arm / view-only' };
 
   // ---------- config ----------
   function rand(n) {
@@ -52,13 +52,22 @@
       'MediaPlayPause': 'buy', 'ms:play': 'buy', 'ms:pause': 'buy',
       'MediaTrackNext': 'next', 'ms:nexttrack': 'next',
       'MediaTrackPrevious': 'prev', 'ms:previoustrack': 'prev',
-      'AudioVolumeDown': 'cancel', 'AudioVolumeUp': 'arm'
+      // volume keys usually get grabbed by Windows - the helper turns them into F13 / F14 while Chrome is in front
+      'AudioVolumeUp': 'photoPrev', 'F13': 'photoPrev',
+      'AudioVolumeDown': 'photoNext', 'F14': 'photoNext'
     }
   };
   let cfg;
   try { cfg = Object.assign({}, DEFAULTS, JSON.parse(GM_getValue('sgb_cfg', '{}'))); }
   catch (e) { cfg = Object.assign({}, DEFAULTS); }
   if (!cfg.topic) cfg.topic = 'souk-' + rand(22);
+  if (cfg.keymapVer !== 2) {
+    // v2: + / - on the remote change photos (they used to be arm / cancel)
+    cfg.keymap = Object.assign({}, cfg.keymap, {
+      'AudioVolumeUp': 'photoPrev', 'F13': 'photoPrev', 'AudioVolumeDown': 'photoNext', 'F14': 'photoNext'
+    });
+    cfg.keymapVer = 2;
+  }
   cfg.armed = false; // always start in view-only after a reload
   const away = true;   // single mode: double pinch on the glasses always buys
   function save() { GM_setValue('sgb_cfg', JSON.stringify(cfg)); }
@@ -289,6 +298,7 @@
       publish(); renderPanel();
       return;
     }
+    if (a === 'photoNext' || a === 'photoPrev') { photoStep(a === 'photoNext' ? 1 : -1); return; }
     if (a === 'cancel') {
       if (pending) { pending = null; setStatus('info', 'Cancelled', 1500); }
       return;
@@ -302,7 +312,6 @@
     if (a === 'buy') {
       const c = cards[idx];
       if (!c) { setStatus('info', 'No card', 1500); return; }
-      if (!cfg.armed) { setStatus('info', 'View-only - arm to buy', 2000); return; }
       if (c.bought) { setStatus('info', 'Already bought', 2000); return; }
       if (now - c.ts > cfg.maxAgeMin * 60000) { setStatus('bad', 'Too old to buy from glasses', 2500); return; }
       if (pending && pending.id === c.id && now < pending.until) {
@@ -387,6 +396,7 @@
   }
 
   // ---------- input: keys + media session ----------
+  const lastChanAt = {};
   function onInput(code) {
     lastInput = code;
     if (learning) {
@@ -396,26 +406,18 @@
       return;
     }
     const a = cfg.keymap[code];
-    if (a === 'next' || a === 'prev') navPress(a);
-    else if (a) act(a, 'button');
+    if (!a) { renderPanel(); return; }
+    // One press can reach the page twice: as a key ("MediaPlayPause") and as a media-session
+    // event ("ms:play"). Count it once - a real double press arrives twice on the same channel.
+    const chan = code.startsWith('ms:') ? 'ms' : 'key', other = chan === 'ms' ? 'key' : 'ms', t = Date.now();
+    lastChanAt[chan + ':' + a] = t;
+    if (t - (lastChanAt[other + ':' + a] || 0) < 400) { renderPanel(); return; }
+    act(a, 'button');
     renderPanel();
   }
 
-  // Remote next / previous: one press = change card, quick double press = change photo.
-  const DOUBLE_MS = 400;
-  let navWait = null; // { a, timer }
+  // Remote + / -: next / previous photo of the card on the glasses
   let photoCmd = null, photoSeq = 0;
-  function navPress(a) {
-    // the same press can arrive twice (as a key and as a media-session event) - ignore the echo
-    if (navWait && navWait.a === a && Date.now() - navWait.at < 90) return;
-    if (navWait && navWait.a === a) {
-      clearTimeout(navWait.timer); navWait = null;
-      photoStep(a === 'next' ? 1 : -1);
-      return;
-    }
-    if (navWait) { clearTimeout(navWait.timer); act(navWait.a, 'button'); }
-    navWait = { a, at: Date.now(), timer: setTimeout(() => { const w = navWait; navWait = null; if (w) act(w.a, 'button'); }, DOUBLE_MS) };
-  }
   function photoStep(dir) {
     if (!cards.length) return;
     photoCmd = { dir, seq: ++photoSeq, ts: Date.now() };

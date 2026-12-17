@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souk Glasses Bridge
 // @namespace    sp00kysales
-// @version      2.14
+// @version      2.15
 // @description  Sends Souk cards from chosen folders to Meta Ray-Ban Display glasses. Scroll with the Neural Band or a Bluetooth media button; buy only with the button (two presses to confirm).
 // @match        https://souk.to/*
 // @match        https://*.souk.to/*
@@ -396,8 +396,31 @@
       return;
     }
     const a = cfg.keymap[code];
-    if (a) act(a, 'button');
+    if (a === 'next' || a === 'prev') navPress(a);
+    else if (a) act(a, 'button');
     renderPanel();
+  }
+
+  // Remote next / previous: one press = change card, quick double press = change photo.
+  const DOUBLE_MS = 400;
+  let navWait = null; // { a, timer }
+  let photoCmd = null, photoSeq = 0;
+  function navPress(a) {
+    // the same press can arrive twice (as a key and as a media-session event) - ignore the echo
+    if (navWait && navWait.a === a && Date.now() - navWait.at < 90) return;
+    if (navWait && navWait.a === a) {
+      clearTimeout(navWait.timer); navWait = null;
+      photoStep(a === 'next' ? 1 : -1);
+      return;
+    }
+    if (navWait) { clearTimeout(navWait.timer); act(navWait.a, 'button'); }
+    navWait = { a, at: Date.now(), timer: setTimeout(() => { const w = navWait; navWait = null; if (w) act(w.a, 'button'); }, DOUBLE_MS) };
+  }
+  function photoStep(dir) {
+    if (!cards.length) return;
+    photoCmd = { dir, seq: ++photoSeq, ts: Date.now() };
+    lastJumpAt = Date.now() + 5000; // looking through photos: hold this card
+    publish();
   }
 
   window.addEventListener('keydown', e => {
@@ -492,6 +515,7 @@
       v: 1, boot: BOOT, seq: ++seq, sent: Date.now(),
       armed: cfg.armed, away, idx, total: cards.length,
       card: c && { id: c.id, title: c.title, price: c.price, cond: c.cond, desc: c.desc || '', rating: c.rating || '', reviews: c.reviews || '', flags: c.flags || [], repost: c.repost || '', soukAge: c.soukAge || '', img: c.img, imgs: c.imgs || [], folder: c.folder, ts: c.ts, isNew: !c.old },
+      photoCmd: photoCmd || undefined,
       status: currentStatus()
     };
     GM_xmlhttpRequest({

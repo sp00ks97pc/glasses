@@ -197,6 +197,18 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
   }
 
   var lastVia = '';
+  // Next / previous photo of the card on screen. Used by swipes on the band and by the PC remote.
+  // Looking through photos holds this card on screen until 5s after the last step.
+  function stepPhoto(dir) {
+    var now = Date.now(), cc = state && state.card;
+    if (!cc) return;
+    if (!lockState || lockId !== cc.id) { lockId = cc.id; lockState = state; }
+    lockUntil = Math.max(lockUntil, now + BROWSE_HOLD_MS);
+    sendCmd({ type: 'hold', ms: BROWSE_HOLD_MS });
+    var nn = (cc.imgs && cc.imgs.length) || (cc.img ? 1 : 0);
+    if (nn > 1) { photo = (photo + (dir > 0 ? 1 : nn - 1)) % nn; render(); }
+  }
+
   function onPayload(p) {
     if (!p || p.v !== 1) return;
     if (p.boot === boot && p.seq <= lastSeq) return;
@@ -215,7 +227,20 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
     } else state = p;
     if ($('msg').textContent === 'Connecting…') $('msg').textContent = '';
     render();
+    // photo step sent from the PC remote (double press of next / previous)
+    if (p.photoCmd && p.photoCmd.seq) {
+      var key = p.boot + ':' + p.photoCmd.seq;
+      if (lastPhotoKey === null) lastPhotoKey = key;          // first payload after loading: don't replay old steps
+      else if (key !== lastPhotoKey) {
+        lastPhotoKey = key;
+        if (Date.now() - p.photoCmd.ts < 10000) {
+          if (document.body.classList.contains('sleep')) wake();
+          else { wake(); stepPhoto(p.photoCmd.dir); }
+        }
+      }
+    } else if (lastPhotoKey === null) lastPhotoKey = '';
   }
+  var lastPhotoKey = null;
 
   function connect() {
     if (typeof EventSource === 'undefined') { $('msg').textContent = 'This browser has no live connection support (EventSource).'; return; }
@@ -257,7 +282,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
 
   // Self-update: GitHub caches the page for ~10 min, so check for a newer copy every minute
   // (bypassing the cache) and reload into it when the screen is idle.
-  var PAGE_VER = 'b20261207151828';
+  var PAGE_VER = 'b20261217161951';
   setInterval(function () {
     fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
       var m = t.match(/var PAGE_VER = '(b\d+)'/);
@@ -286,14 +311,7 @@ window.onerror = function (m) { var e = document.getElementById('msg'); if (e) {
       // swipe down / up: next / previous photo of this card - instant, never buys.
       // Looking through photos holds this card on screen until 5s after the last gesture.
       e.preventDefault();
-      var cc = state && state.card;
-      if (cc) {
-        if (!lockState || lockId !== cc.id) { lockId = cc.id; lockState = state; }
-        lockUntil = Math.max(lockUntil, now + BROWSE_HOLD_MS);
-        sendCmd({ type: 'hold', ms: BROWSE_HOLD_MS });
-      }
-      var nn = cc ? ((cc.imgs && cc.imgs.length) || (cc.img ? 1 : 0)) : 0;
-      if (nn > 1) { photo = (photo + (k === 'ArrowDown' ? 1 : nn - 1)) % nn; render(); }
+      stepPhoto(k === 'ArrowDown' ? 1 : -1);
     }
     else if (k === 'Enter' || k === ' ') {
       // pinch is only for buying: first pinch locks the card, second within 1.5s buys it
